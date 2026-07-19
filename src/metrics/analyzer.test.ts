@@ -30,13 +30,13 @@ describe("buildCloneGroups", () => {
 
 describe("analyzeDuplicationMetrics integration", () => {
   it("derives all seven metrics from the repository source tree", () => {
-    const report = analyzeDuplicationMetrics("src");
+    const { metrics } = analyzeDuplicationMetrics("src");
 
-    expect(Object.keys(report.coverage)).toHaveLength(7);
-    expect(report.redundancyLocalization.locations.length).toBeGreaterThan(0);
-    expect(report.structuralCleanlinessScore.score).toBeLessThanOrEqual(100);
-    expect(report.synchronizationVerification.totalGroups).toBeGreaterThan(0);
-    expect(report.synchronizationVerification.verifiedAcrossCommits).toBe(true);
-    expect(report.synchronizationVerification.groups[0]?.locationMetadata).toBeDefined();
+    expect(Object.keys(metrics.coverage)).toHaveLength(7);
+    expect(metrics.redundancyLocalization.locations.length).toBeGreaterThan(0);
+    expect(metrics.structuralCleanlinessScore.score).toBeLessThanOrEqual(100);
+    expect(metrics.synchronizationVerification.totalGroups).toBeGreaterThan(0);
+    expect(metrics.synchronizationVerification.verifiedAcrossCommits).toBe(true);
+    expect(metrics.synchronizationVerification.groups[0]?.locationMetadata).toBeDefined();
   });
 });

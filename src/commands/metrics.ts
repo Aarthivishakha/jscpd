@@ -23,8 +23,8 @@ export function builder(yargs: Argv<MetricsArgv>): Argv {
     })
     .option("output", {
       type: "string",
-      default: "report/metrics",
-      describe: "Directory for JSON and text metric reports",
+      default: "report",
+      describe: "Directory for jscpd-report.json and metrics output",
     })
     .option("sync-depth", {
       type: "number",
@@ -34,11 +34,13 @@ export function builder(yargs: Argv<MetricsArgv>): Argv {
 }
 
 export async function handler(argv: ArgumentsCamelCase<MetricsArgv>) {
-  const report = analyzeDuplicationMetrics(argv.path, { syncHistoryDepth: argv.syncDepth });
-  writeMetricsReport(report, argv.output);
+  const { metrics, jscpdReport } = analyzeDuplicationMetrics(argv.path, {
+    syncHistoryDepth: argv.syncDepth,
+  });
+  writeMetricsReport(metrics, jscpdReport, argv.output);
 
-  logger.info(green(bold("Duplication metrics analysis complete.")));
-  logger.info(`Coverage: ${Object.keys(report.coverage).length}/7 metrics fully covered`);
-  logger.info(`Reports written to ${argv.output}`);
-  logger.info(formatMetricsSummary(report));
+  logger.info(green(bold("Extended JSCPD report generated with all 7 metrics.")));
+  logger.info(`Primary upload file: ${argv.output}/jscpd-report.json`);
+  logger.info(`Coverage: ${Object.keys(metrics.coverage).length}/7 metrics fully covered`);
+  logger.info(formatMetricsSummary(metrics));
 }

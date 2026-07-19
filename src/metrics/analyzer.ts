@@ -239,15 +239,15 @@ function toReportSynchronization(
 export function analyzeDuplicationMetrics(
   scanPath: string,
   options: { syncHistoryDepth?: number } = {},
-): MetricsReport {
+): { metrics: MetricsReport; jscpdReport: JscpdReport } {
   const absoluteScanPath = join(process.cwd(), scanPath);
-  const report = runJscpd(scanPath);
-  const groups = buildCloneGroups(report.duplicates);
+  const jscpdReport = runJscpd(scanPath);
+  const groups = buildCloneGroups(jscpdReport.duplicates);
   const allFiles = collectSourceFiles(absoluteScanPath);
 
   const multiPointFailureProbability = computeMultiPointFailure(groups);
   const redundancyLocalization = computeRedundancyLocalization(groups);
-  const structuralCleanlinessScore = computeStructuralCleanliness(report.statistics.total);
+  const structuralCleanlinessScore = computeStructuralCleanliness(jscpdReport.statistics.total);
   const testSuiteStreamlining = computeTestStreamlining(absoluteScanPath, groups, allFiles);
   const abstractionPotential = computeAbstractionPotential(groups);
   const regressionFocusMapping = computeRegressionFocus(absoluteScanPath, groups, allFiles);
@@ -260,10 +260,10 @@ export function analyzeDuplicationMetrics(
     }),
   );
 
-  return {
+  const metrics: MetricsReport = {
     generatedAt: new Date().toISOString(),
     scanPath,
-    jscpdStatistics: report.statistics.total,
+    jscpdStatistics: jscpdReport.statistics.total,
     coverage: {
       multiPointFailureProbability: {
         technique: "Code Duplication",
@@ -328,4 +328,6 @@ export function analyzeDuplicationMetrics(
     regressionFocusMapping,
     synchronizationVerification,
   };
+
+  return { metrics, jscpdReport };
 }

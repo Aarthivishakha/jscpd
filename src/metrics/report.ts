@@ -1,6 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MetricsReport } from "./types";
+import {
+  buildJscpdExtendedReport,
+  formatExtendedReportMarkdown,
+} from "./full-report";
+import type { JscpdReport, MetricsReport } from "./types";
 
 export function formatMetricsSummary(report: MetricsReport): string {
   const lines = [
@@ -51,8 +55,18 @@ export function formatMetricsSummary(report: MetricsReport): string {
   return lines.join("\n");
 }
 
-export function writeMetricsReport(report: MetricsReport, outputDir = "report/metrics"): void {
+export function writeMetricsReport(
+  metrics: MetricsReport,
+  jscpdReport: JscpdReport,
+  outputDir = "report",
+): void {
+  const extended = buildJscpdExtendedReport(jscpdReport, metrics);
+
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(join(outputDir, "metrics-report.json"), JSON.stringify(report, null, 2));
-  writeFileSync(join(outputDir, "metrics-report.txt"), formatMetricsSummary(report));
+  mkdirSync(join(outputDir, "metrics"), { recursive: true });
+
+  writeFileSync(join(outputDir, "jscpd-report.json"), JSON.stringify(extended, null, 2));
+  writeFileSync(join(outputDir, "jscpd-report.md"), formatExtendedReportMarkdown(extended));
+  writeFileSync(join(outputDir, "metrics", "metrics-report.json"), JSON.stringify(metrics, null, 2));
+  writeFileSync(join(outputDir, "metrics", "metrics-report.txt"), formatMetricsSummary(metrics));
 }
