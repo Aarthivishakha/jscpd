@@ -9,6 +9,7 @@
     "typescript"
   ],
   "license": "MIT",
+  "private": true,
   "author": "Andrey Kucherenko <kucherenko.andrey@gmail.com>",
   "repository": {
     "type": "git",
