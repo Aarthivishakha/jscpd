@@ -1,25 +1,43 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { verifyBehavioralSynchronization } from "./behavioral-sync";
 import { fragmentsMatch, normalizeFragment, readFragment } from "./fragment";
-import type { CloneGroup, CloneLocation, LocationSyncMetadata, SyncDriftEvent } from "./types";
+import type {
+  CloneChangeRecord,
+  CloneGroup,
+  CloneLocation,
+  LocationSyncMetadata,
+  SyncDriftEvent,
+  VersionTimelineEntry,
+} from "./types";
 
 export interface SynchronizationGroupResult {
   cloneGroupId: string;
+  syncStatus: "IN SYNC" | "OUT OF SYNC";
   synchronizedAtHead: boolean;
   synchronizedAcrossCommits: boolean;
+  behaviorallySynchronized: boolean;
   status: "synchronized" | "drifted" | "historical_drift";
   locations: CloneLocation[];
   locationMetadata: LocationSyncMetadata[];
+  changedClones: string[];
+  unchangedClones: string[];
+  versionTimeline: VersionTimelineEntry[];
   driftEvents: SyncDriftEvent[];
+  behavioralSynchronization: ReturnType<
+    typeof verifyBehavioralSynchronization
+  >["groups"][number];
   driftDetails?: string;
 }
 
 export interface SynchronizationVerificationResult {
   score: number;
+  synchronizationScoreFormula: string;
   synchronizedGroups: number;
   desynchronizedGroups: number;
   totalGroups: number;
   verifiedAcrossCommits: boolean;
+  verifiedBehaviorally: boolean;
   crossCommitAnalysisDepth: number;
   groups: SynchronizationGroupResult[];
 }
@@ -158,10 +176,6 @@ function getCommitsForRange(
   }
 }
 
-function locationLabel(location: CloneLocation): string {
-  return `${location.file}:${location.startLine}-${location.endLine}`;
-}
-
 function detectDriftEvents(
   group: CloneGroup,
   repoRoot: string,
@@ -234,6 +248,87 @@ function unresolvedDriftAtHead(group: CloneGroup, scanRoot: string): boolean {
   return !fragments.every((fragment) => fragmentsMatch(reference, fragment));
 }
 
+function buildVersionTimeline(
+  group: CloneGroup,
+  repoRoot: string,
+  scanPathPrefix: string,
+  depth: number,
+): VersionTimelineEntry[] {
+  const commitMap = new Map<string, string>();
+
+  for (const location of group.locations) {
+    for (const entry of getCommitsForRange(location, repoRoot, scanPathPrefix, depth)) {
+      if (!commitMap.has(entry.commit)) {
+        commitMap.set(entry.commit, entry.date);
+      }
+    }
+  }
+
+  const sortedCommits = [...commitMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+
+  return sortedCommits.map(([commit, commitDate], index) => {
+    const fragmentHashes: Record<string, string> = {};
+
+    for (const location of group.locations) {
+      const fragment = readFragmentAtCommit(repoRoot, commit, location, scanPathPrefix);
+      fragmentHashes[location.file] = fragment ? hashFragment(fragment) : "missing";
+    }
+
+    const hashes = Object.values(fragmentHashes).filter((value) => value !== "missing");
+    const allClonesIdentical =
+      hashes.length >= 2 && hashes.every((value) => value === hashes[0]);
+
+    return {
+      version: index + 1,
+      commit,
+      commitDate,
+      allClonesIdentical,
+      fragmentHashes,
+    };
+  });
+}
+
+function classifyChangedUnchangedClones(
+  metadata: LocationSyncMetadata[],
+  synchronizedAtHead: boolean,
+): { changedClones: string[]; unchangedClones: string[]; records: CloneChangeRecord[] } {
+  if (metadata.length === 0) {
+    return { changedClones: [], unchangedClones: [], records: [] };
+  }
+
+  const sorted = [...metadata].sort((a, b) => b.lastModifiedDate.localeCompare(a.lastModifiedDate));
+  const newestDate = sorted[0]?.lastModifiedDate ?? "";
+  const referenceHash = sorted[0]?.fragmentHash ?? "";
+
+  const records: CloneChangeRecord[] = metadata.map((location) => {
+    let changeStatus: CloneChangeRecord["changeStatus"] = "unchanged";
+
+    if (!synchronizedAtHead) {
+      changeStatus = location.fragmentHash === referenceHash ? "unchanged" : "out_of_sync";
+      if (location.lastModifiedDate === newestDate && location.fragmentHash !== referenceHash) {
+        changeStatus = "updated";
+      }
+    }
+
+    return {
+      file: location.file,
+      changeStatus,
+      lastModifiedCommit: location.lastModifiedCommit,
+      lastModifiedDate: location.lastModifiedDate,
+      fragmentHash: location.fragmentHash,
+    };
+  });
+
+  const changedClones = records
+    .filter((record) => record.changeStatus === "updated" || record.changeStatus === "out_of_sync")
+    .map((record) => record.file);
+  const unchangedClones = records
+    .filter((record) => record.changeStatus === "unchanged")
+    .map((record) => record.file);
+
+  return { changedClones, unchangedClones, records };
+}
+
 export function verifySynchronization(
   groups: CloneGroup[],
   options: SynchronizationOptions,
@@ -242,8 +337,9 @@ export function verifySynchronization(
   const historyDepth = options.historyDepth ?? 50;
   const scanPathPrefix = options.scanPathPrefix ?? "";
   const gitAvailable = isGitRepository(repoRoot);
+  const behavioral = verifyBehavioralSynchronization(groups, options.scanRoot);
 
-  const groupResults: SynchronizationGroupResult[] = groups.map((group) => {
+  const groupResults: SynchronizationGroupResult[] = groups.map((group, index) => {
     const locationMetadata = group.locations.map((location) =>
       getLastModified(location, options.scanRoot, repoRoot, scanPathPrefix),
     );
@@ -251,6 +347,21 @@ export function verifySynchronization(
     const driftEvents = gitAvailable
       ? detectDriftEvents(group, repoRoot, scanPathPrefix, historyDepth)
       : [];
+    const versionTimeline = gitAvailable
+      ? buildVersionTimeline(group, repoRoot, scanPathPrefix, historyDepth)
+      : [];
+    const { changedClones, unchangedClones } = classifyChangedUnchangedClones(
+      locationMetadata,
+      synchronizedAtHead,
+    );
+    const behavioralSynchronization =
+      behavioral.groups[index] ?? {
+        cloneGroupId: group.id,
+        verified: false,
+        behaviorallySynchronized: false,
+        method: "unavailable" as const,
+        probeResults: [],
+      };
 
     const lastCommits = new Set(
       locationMetadata
@@ -260,34 +371,49 @@ export function verifySynchronization(
     const sameModificationCommit = lastCommits.size <= 1;
     const synchronizedAcrossCommits =
       gitAvailable && synchronizedAtHead && driftEvents.length === 0 && sameModificationCommit;
+    const behaviorallySynchronized = behavioralSynchronization.behaviorallySynchronized;
+    const fullySynchronized =
+      synchronizedAtHead && synchronizedAcrossCommits && behaviorallySynchronized;
 
     let status: SynchronizationGroupResult["status"] = "synchronized";
-    if (!synchronizedAtHead) {
+    if (!synchronizedAtHead || !behaviorallySynchronized) {
       status = "drifted";
     } else if (gitAvailable && driftEvents.length > 0) {
       status = "historical_drift";
     }
 
     const driftDetails = !synchronizedAtHead
-      ? `Copies of ${group.id} differ at HEAD: ${group.locations.map(locationLabel).join(", ")}`
-      : driftEvents.length > 0
-        ? `Historical desync detected across ${driftEvents.length} commit(s) for ${group.id}`
-        : undefined;
+      ? `Copies of ${group.id} differ at HEAD. Changed/out-of-sync: ${changedClones.join(", ") || "n/a"}. Unchanged: ${unchangedClones.join(", ") || "n/a"}.`
+      : !behaviorallySynchronized
+        ? `Copies of ${group.id} differ behaviorally at runtime despite source comparison.`
+        : driftEvents.length > 0
+          ? `Historical desync detected across ${driftEvents.length} commit(s) for ${group.id}`
+          : undefined;
 
     return {
       cloneGroupId: group.id,
+      syncStatus: fullySynchronized ? "IN SYNC" : "OUT OF SYNC",
       synchronizedAtHead,
       synchronizedAcrossCommits,
+      behaviorallySynchronized,
       status,
       locations: group.locations,
       locationMetadata,
+      changedClones,
+      unchangedClones,
+      versionTimeline,
       driftEvents,
+      behavioralSynchronization,
       driftDetails,
     };
   });
 
   const synchronizedGroups = groupResults.filter(
-    (group) => group.synchronizedAtHead && group.synchronizedAcrossCommits,
+    (group) =>
+      group.syncStatus === "IN SYNC" &&
+      group.synchronizedAtHead &&
+      group.synchronizedAcrossCommits &&
+      group.behaviorallySynchronized,
   ).length;
   const totalGroups = groupResults.length;
   const score =
@@ -295,10 +421,12 @@ export function verifySynchronization(
 
   return {
     score,
+    synchronizationScoreFormula: "(Synchronized Clone Groups / Total Clone Groups) × 100",
     synchronizedGroups,
     desynchronizedGroups: totalGroups - synchronizedGroups,
     totalGroups,
     verifiedAcrossCommits: gitAvailable,
+    verifiedBehaviorally: behavioral.verified,
     crossCommitAnalysisDepth: historyDepth,
     groups: groupResults,
   };

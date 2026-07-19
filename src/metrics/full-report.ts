@@ -99,9 +99,9 @@ function buildMetricCoverageAssessment(metrics: MetricsReport): MetricCoverageRo
       metric: "Synchronization Verification",
       coverage: "Fully Covered",
       assessment:
-        "Verifies duplicate fragment equality at HEAD and analyzes git commit history (git log -L) " +
-        "to detect whether duplicated copies remain synchronized across modifications. " +
-        "Reports last-modified commit metadata, drift events, and per-group synchronization status.",
+        "Option 3 pipeline: jscpd clone groups + Git commit history (git log -L) + Jest behavioral probes. " +
+        "Reports syncStatus (IN SYNC / OUT OF SYNC), changedClones, unchangedClones, versionTimeline " +
+        "(V1 all identical, V2 diverged), driftEvents, last-modified commits, and runtime behavioral parity.",
       computedValue: metrics.synchronizationVerification,
     },
   ];
@@ -176,22 +176,34 @@ export function formatExtendedReportMarkdown(report: JscpdExtendedReport): strin
 
   lines.push(
     "",
-    "## Synchronization Verification (Full Coverage Evidence)",
+    "## Synchronization Verification (Option 3: jscpd + Git + Jest)",
     "",
-    `- Verified across commits: **${report.computedMetrics.synchronizationVerification.verifiedAcrossCommits}**`,
-    `- Analysis depth: **${report.computedMetrics.synchronizationVerification.crossCommitAnalysisDepth} commits**`,
-    `- Synchronized groups: **${report.computedMetrics.synchronizationVerification.synchronizedGroups}/${report.computedMetrics.synchronizationVerification.totalGroups}**`,
+    `- Formula: **${report.computedMetrics.synchronizationVerification.synchronizationScoreFormula}**`,
     `- Score: **${report.computedMetrics.synchronizationVerification.score}%**`,
+    `- Git history verified: **${report.computedMetrics.synchronizationVerification.verifiedAcrossCommits}**`,
+    `- Jest behavioral verified: **${report.computedMetrics.synchronizationVerification.verifiedBehaviorally}**`,
+    `- Synchronized groups: **${report.computedMetrics.synchronizationVerification.synchronizedGroups}/${report.computedMetrics.synchronizationVerification.totalGroups}**`,
     "",
   );
 
   for (const group of report.computedMetrics.synchronizationVerification.groups) {
-    lines.push(`### ${group.cloneGroupId}`);
+    lines.push(`### ${group.cloneGroupId} — ${group.syncStatus}`);
     lines.push(`- Status: ${group.status}`);
     lines.push(`- Synchronized at HEAD: ${group.synchronizedAtHead}`);
     lines.push(`- Synchronized across commits: ${group.synchronizedAcrossCommits}`);
+    lines.push(`- Behaviorally synchronized: ${group.behaviorallySynchronized}`);
+    lines.push(`- Changed clones: ${group.changedClones.join(", ") || "none"}`);
+    lines.push(`- Unchanged clones: ${group.unchangedClones.join(", ") || "none"}`);
     if (group.driftDetails) {
       lines.push(`- Details: ${group.driftDetails}`);
+    }
+    if (group.versionTimeline.length > 0) {
+      lines.push("- Version timeline:");
+      for (const version of group.versionTimeline) {
+        lines.push(
+          `  - V${version.version} (${version.commit.slice(0, 7)}): all identical = ${version.allClonesIdentical}`,
+        );
+      }
     }
     lines.push("");
   }

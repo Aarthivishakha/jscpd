@@ -38,4 +38,4 @@ jobs:
         run: npm run report
 
       - name: Verify extended report covers all metrics
-        run: node -e "const r=require('./report/jscpd-report.json'); if(!r.overallConclusion.allMetricsCovered) process.exit(1); if(r.overallConclusion.metricsNotCovered!==0) process.exit(1); const s=r.metricCoverageAssessment.find(m=>m.metric==='Synchronization Verification'); if(s.coverage!=='Fully Covered') process.exit(1);"
+        run: node -e "const r=require('./report/jscpd-report.json'); if(!r.overallConclusion.allMetricsCovered) process.exit(1); const s=r.metricCoverageAssessment.find(m=>m.metric==='Synchronization Verification'); if(s.coverage!=='Fully Covered') process.exit(1); const sync=r.computedMetrics.synchronizationVerification; if(!sync.verifiedAcrossCommits||!sync.verifiedBehaviorally) process.exit(1); if(!sync.groups[0].versionTimeline) process.exit(1); if(!sync.groups[0].changedClones) process.exit(1);"

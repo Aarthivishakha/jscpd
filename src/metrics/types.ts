@@ -127,24 +127,55 @@ export interface SyncDriftEvent {
   reason: string;
 }
 
+export interface VersionTimelineEntry {
+  version: number;
+  commit: string;
+  commitDate: string;
+  allClonesIdentical: boolean;
+  fragmentHashes: Record<string, string>;
+}
+
+export interface CloneChangeRecord {
+  file: string;
+  changeStatus: "updated" | "unchanged" | "out_of_sync";
+  lastModifiedCommit: string;
+  lastModifiedDate: string;
+  fragmentHash: string;
+}
+
+export interface BehavioralSyncGroupReport {
+  verified: boolean;
+  behaviorallySynchronized: boolean;
+  method: string;
+  probeResults: Array<{ file: string; passed: boolean; detail: string }>;
+}
+
 export interface SynchronizationGroupReport {
   cloneGroupId: string;
+  syncStatus: "IN SYNC" | "OUT OF SYNC";
   synchronized: boolean;
   synchronizedAtHead: boolean;
   synchronizedAcrossCommits: boolean;
+  behaviorallySynchronized: boolean;
   status: "synchronized" | "drifted" | "historical_drift";
   locations: CloneLocation[];
   locationMetadata: LocationSyncMetadata[];
+  changedClones: string[];
+  unchangedClones: string[];
+  versionTimeline: VersionTimelineEntry[];
   driftEvents: SyncDriftEvent[];
+  behavioralSynchronization: BehavioralSyncGroupReport;
   driftDetails?: string;
 }
 
 export interface SynchronizationVerificationReport {
   score: number;
+  synchronizationScoreFormula: string;
   synchronizedGroups: number;
   desynchronizedGroups: number;
   totalGroups: number;
   verifiedAcrossCommits: boolean;
+  verifiedBehaviorally: boolean;
   crossCommitAnalysisDepth: number;
   groups: SynchronizationGroupReport[];
 }

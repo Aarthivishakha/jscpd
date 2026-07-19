@@ -43,10 +43,12 @@ const sampleMetrics: MetricsReport = {
   regressionFocusMapping: { mappings: [], highPriorityTests: [] },
   synchronizationVerification: {
     score: 100,
+    synchronizationScoreFormula: "(Synchronized Clone Groups / Total Clone Groups) × 100",
     synchronizedGroups: 0,
     desynchronizedGroups: 0,
     totalGroups: 0,
     verifiedAcrossCommits: true,
+    verifiedBehaviorally: true,
     crossCommitAnalysisDepth: 50,
     groups: [],
   },

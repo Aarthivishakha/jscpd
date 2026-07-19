@@ -224,13 +224,23 @@ function toReportSynchronization(
     ...verification,
     groups: verification.groups.map((group) => ({
       cloneGroupId: group.cloneGroupId,
-      synchronized: group.synchronizedAtHead && group.synchronizedAcrossCommits,
+      syncStatus: group.syncStatus,
+      synchronized:
+        group.syncStatus === "IN SYNC" &&
+        group.synchronizedAtHead &&
+        group.synchronizedAcrossCommits &&
+        group.behaviorallySynchronized,
       synchronizedAtHead: group.synchronizedAtHead,
       synchronizedAcrossCommits: group.synchronizedAcrossCommits,
+      behaviorallySynchronized: group.behaviorallySynchronized,
       status: group.status,
       locations: group.locations,
       locationMetadata: group.locationMetadata,
+      changedClones: group.changedClones,
+      unchangedClones: group.unchangedClones,
+      versionTimeline: group.versionTimeline,
       driftEvents: group.driftEvents,
+      behavioralSynchronization: group.behavioralSynchronization,
       driftDetails: group.driftDetails,
     })),
   };
@@ -314,9 +324,12 @@ export function analyzeDuplicationMetrics(
         status: "Fully Covered",
         value: {
           score: synchronizationVerification.score,
+          formula: synchronizationVerification.synchronizationScoreFormula,
           verifiedAcrossCommits: synchronizationVerification.verifiedAcrossCommits,
+          verifiedBehaviorally: synchronizationVerification.verifiedBehaviorally,
           synchronizedGroups: synchronizationVerification.synchronizedGroups,
           totalGroups: synchronizationVerification.totalGroups,
+          methodology: "jscpd + Git history (git log -L) + Jest behavioral probes",
         },
       },
     },

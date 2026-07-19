@@ -1,9 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  buildJscpdExtendedReport,
-  formatExtendedReportMarkdown,
-} from "./full-report";
+import { buildJscpdExtendedReport, formatExtendedReportMarkdown } from "./full-report";
 import type { JscpdReport, MetricsReport } from "./types";
 
 export function formatMetricsSummary(report: MetricsReport): string {
@@ -31,7 +28,9 @@ export function formatMetricsSummary(report: MetricsReport): string {
     `Abstraction Potential (top score): ${report.abstractionPotential.score}`,
     `Regression Focus Mappings: ${report.regressionFocusMapping.mappings.length}`,
     `Synchronization Verification: ${report.synchronizationVerification.score}%`,
+    `Synchronization Formula: ${report.synchronizationVerification.synchronizationScoreFormula}`,
     `Cross-Commit Sync Verified: ${report.synchronizationVerification.verifiedAcrossCommits}`,
+    `Behavioral Sync Verified: ${report.synchronizationVerification.verifiedBehaviorally}`,
     `Synchronized Clone Groups: ${report.synchronizationVerification.synchronizedGroups}/${report.synchronizationVerification.totalGroups}`,
     `Redundant Locations: ${report.redundancyLocalization.locations.length}`,
   );
@@ -39,10 +38,13 @@ export function formatMetricsSummary(report: MetricsReport): string {
   for (const group of report.synchronizationVerification.groups) {
     lines.push(
       "",
-      `Clone Group ${group.cloneGroupId}`,
+      `Clone Group ${group.cloneGroupId} — ${group.syncStatus}`,
       `  Status: ${group.status}`,
       `  Synchronized at HEAD: ${group.synchronizedAtHead}`,
       `  Synchronized across commits: ${group.synchronizedAcrossCommits}`,
+      `  Behaviorally synchronized: ${group.behaviorallySynchronized}`,
+      `  Changed clones: ${group.changedClones.join(", ") || "none"}`,
+      `  Unchanged clones: ${group.unchangedClones.join(", ") || "none"}`,
     );
     if (group.driftDetails) {
       lines.push(`  Details: ${group.driftDetails}`);
@@ -67,6 +69,9 @@ export function writeMetricsReport(
 
   writeFileSync(join(outputDir, "jscpd-report.json"), JSON.stringify(extended, null, 2));
   writeFileSync(join(outputDir, "jscpd-report.md"), formatExtendedReportMarkdown(extended));
-  writeFileSync(join(outputDir, "metrics", "metrics-report.json"), JSON.stringify(metrics, null, 2));
+  writeFileSync(
+    join(outputDir, "metrics", "metrics-report.json"),
+    JSON.stringify(metrics, null, 2),
+  );
   writeFileSync(join(outputDir, "metrics", "metrics-report.txt"), formatMetricsSummary(metrics));
 }

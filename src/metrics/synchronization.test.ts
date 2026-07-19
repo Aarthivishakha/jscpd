@@ -38,6 +38,9 @@ describe("verifySynchronization", () => {
     expect(result.verifiedAcrossCommits).toBe(true);
     expect(result.groups[0]?.synchronizedAtHead).toBe(true);
     expect(result.groups[0]?.synchronizedAcrossCommits).toBe(true);
+    expect(result.groups[0]?.syncStatus).toBe("IN SYNC");
+    expect(result.groups[0]?.versionTimeline.length).toBeGreaterThan(0);
+    expect(result.verifiedBehaviorally).toBe(true);
     expect(result.groups[0]?.locationMetadata).toHaveLength(2);
     expect(result.groups[0]?.locationMetadata[0]?.lastModifiedCommit).toMatch(/^[0-9a-f]{40}$/);
   });
@@ -63,7 +66,12 @@ describe("verifySynchronization", () => {
       historyDepth: 10,
     });
 
-    expect(result.groups[0]?.synchronizedAtHead).toBe(false);
+    const group = result.groups[0];
+    expect(group?.synchronizedAtHead).toBe(false);
+    expect(group?.syncStatus).toBe("OUT OF SYNC");
+    expect((group?.changedClones.length ?? 0) + (group?.unchangedClones.length ?? 0)).toBeGreaterThan(
+      0,
+    );
     expect(result.groups[0]?.synchronizedAcrossCommits).toBe(false);
     expect(result.groups[0]?.status).toBe("drifted");
   });
