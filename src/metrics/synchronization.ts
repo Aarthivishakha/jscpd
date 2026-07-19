@@ -1,12 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fragmentsMatch, normalizeFragment, readFragment } from "./fragment";
-import type {
-  CloneGroup,
-  CloneLocation,
-  LocationSyncMetadata,
-  SyncDriftEvent,
-} from "./types";
+import type { CloneGroup, CloneLocation, LocationSyncMetadata, SyncDriftEvent } from "./types";
 
 export interface SynchronizationGroupResult {
   cloneGroupId: string;
@@ -58,7 +53,11 @@ function isGitRepository(repoRoot: string): boolean {
 }
 
 function execGit(args: string[], cwd: string): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
 }
 
 function lineRangeArg(location: CloneLocation, scanPathPrefix: string): string {
@@ -197,9 +196,7 @@ function detectDriftEvents(
     }
 
     const reference = normalizeFragment(available[0]?.fragment ?? "");
-    const outOfSync = available.filter(
-      (entry) => !fragmentsMatch(reference, entry.fragment),
-    );
+    const outOfSync = available.filter((entry) => !fragmentsMatch(reference, entry.fragment));
 
     if (outOfSync.length === 0) {
       continue;

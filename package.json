@@ -1,6 +1,7 @@
 {
   "name": "jscpd-metrics-starter",
   "version": "1.0.0",
+  "private": true,
   "description": "TypeScript CLI starter extended with JSCPD-derived duplication metrics covering all 7 code duplication classification metrics.",
   "keywords": [
     "bootstrap",
@@ -9,7 +10,6 @@
     "typescript"
   ],
   "license": "MIT",
-  "private": true,
   "author": "Andrey Kucherenko <kucherenko.andrey@gmail.com>",
   "repository": {
     "type": "git",
