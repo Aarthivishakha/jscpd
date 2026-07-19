@@ -3,14 +3,16 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:f
 import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { buildCloneGroups } from "./clone-groups";
-import { fragmentsMatch, isTestFile, readFragment, relatedTestFiles } from "./fragment";
+import { isTestFile, relatedTestFiles } from "./fragment";
 import type {
   AbstractionCandidate,
   CloneGroup,
   JscpdReport,
   MetricsReport,
   RedundancyLocation,
+  SynchronizationVerificationReport,
 } from "./types";
+import { verifySynchronization } from "./synchronization";
 
 function jscpdBinaryPath(): string {
   const binary = process.platform === "win32" ? "jscpd.cmd" : "jscpd";
@@ -215,31 +217,29 @@ function computeRegressionFocus(_rootDir: string, groups: CloneGroup[], allFiles
   return { mappings, highPriorityTests };
 }
 
-function computeSynchronization(rootDir: string, groups: CloneGroup[]) {
-  const groupResults = groups.map((group) => {
-    const fragments = group.locations.map((location) => readFragment(rootDir, location));
-    const reference = fragments[0] ?? "";
-    const synchronized = fragments.every((fragment) => fragmentsMatch(reference, fragment));
-
-    return {
-      cloneGroupId: group.id,
-      synchronized,
+function toReportSynchronization(
+  verification: import("./synchronization").SynchronizationVerificationResult,
+): SynchronizationVerificationReport {
+  return {
+    ...verification,
+    groups: verification.groups.map((group) => ({
+      cloneGroupId: group.cloneGroupId,
+      synchronized: group.synchronizedAtHead && group.synchronizedAcrossCommits,
+      synchronizedAtHead: group.synchronizedAtHead,
+      synchronizedAcrossCommits: group.synchronizedAcrossCommits,
+      status: group.status,
       locations: group.locations,
-      driftDetails: synchronized
-        ? undefined
-        : "Duplicate fragments differ across locations and require synchronization.",
-    };
-  });
-
-  const synchronizedGroups = groupResults.filter((group) => group.synchronized).length;
-  const totalGroups = groupResults.length;
-  const score =
-    totalGroups === 0 ? 100 : Number(((synchronizedGroups / totalGroups) * 100).toFixed(2));
-
-  return { score, synchronizedGroups, totalGroups, groups: groupResults };
+      locationMetadata: group.locationMetadata,
+      driftEvents: group.driftEvents,
+      driftDetails: group.driftDetails,
+    })),
+  };
 }
 
-export function analyzeDuplicationMetrics(scanPath: string): MetricsReport {
+export function analyzeDuplicationMetrics(
+  scanPath: string,
+  options: { syncHistoryDepth?: number } = {},
+): MetricsReport {
   const absoluteScanPath = join(process.cwd(), scanPath);
   const report = runJscpd(scanPath);
   const groups = buildCloneGroups(report.duplicates);
@@ -251,7 +251,14 @@ export function analyzeDuplicationMetrics(scanPath: string): MetricsReport {
   const testSuiteStreamlining = computeTestStreamlining(absoluteScanPath, groups, allFiles);
   const abstractionPotential = computeAbstractionPotential(groups);
   const regressionFocusMapping = computeRegressionFocus(absoluteScanPath, groups, allFiles);
-  const synchronizationVerification = computeSynchronization(absoluteScanPath, groups);
+  const synchronizationVerification = toReportSynchronization(
+    verifySynchronization(groups, {
+      repoRoot: process.cwd(),
+      scanRoot: absoluteScanPath,
+      scanPathPrefix: scanPath.replace(/\\/g, "/").replace(/\/$/, ""),
+      historyDepth: options.syncHistoryDepth ?? 50,
+    }),
+  );
 
   return {
     generatedAt: new Date().toISOString(),
@@ -305,7 +312,12 @@ export function analyzeDuplicationMetrics(scanPath: string): MetricsReport {
         classification: "Maintainability Testing",
         metric: "Synchronization Verification",
         status: "Fully Covered",
-        value: synchronizationVerification.score,
+        value: {
+          score: synchronizationVerification.score,
+          verifiedAcrossCommits: synchronizationVerification.verifiedAcrossCommits,
+          synchronizedGroups: synchronizationVerification.synchronizedGroups,
+          totalGroups: synchronizationVerification.totalGroups,
+        },
       },
     },
     multiPointFailureProbability,

@@ -109,18 +109,44 @@ export interface RegressionFocusResult {
   highPriorityTests: string[];
 }
 
-export interface SynchronizationGroupResult {
+export interface LocationSyncMetadata {
+  file: string;
+  startLine: number;
+  endLine: number;
+  fragmentHash: string;
+  lastModifiedCommit: string;
+  lastModifiedDate: string;
+  lastModifiedSubject: string;
+}
+
+export interface SyncDriftEvent {
+  commit: string;
+  commitDate: string;
+  modifiedFile: string;
+  unsynchronizedFiles: string[];
+  reason: string;
+}
+
+export interface SynchronizationGroupReport {
   cloneGroupId: string;
   synchronized: boolean;
+  synchronizedAtHead: boolean;
+  synchronizedAcrossCommits: boolean;
+  status: "synchronized" | "drifted" | "historical_drift";
   locations: CloneLocation[];
+  locationMetadata: LocationSyncMetadata[];
+  driftEvents: SyncDriftEvent[];
   driftDetails?: string;
 }
 
-export interface SynchronizationResult {
+export interface SynchronizationVerificationReport {
   score: number;
   synchronizedGroups: number;
+  desynchronizedGroups: number;
   totalGroups: number;
-  groups: SynchronizationGroupResult[];
+  verifiedAcrossCommits: boolean;
+  crossCommitAnalysisDepth: number;
+  groups: SynchronizationGroupReport[];
 }
 
 export interface RedundancyLocalizationResult {
@@ -148,5 +174,5 @@ export interface MetricsReport {
   testSuiteStreamlining: TestStreamliningResult;
   abstractionPotential: AbstractionPotentialResult;
   regressionFocusMapping: RegressionFocusResult;
-  synchronizationVerification: SynchronizationResult;
+  synchronizationVerification: SynchronizationVerificationReport;
 }

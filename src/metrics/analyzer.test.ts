@@ -36,5 +36,7 @@ describe("analyzeDuplicationMetrics integration", () => {
     expect(report.redundancyLocalization.locations.length).toBeGreaterThan(0);
     expect(report.structuralCleanlinessScore.score).toBeLessThanOrEqual(100);
     expect(report.synchronizationVerification.totalGroups).toBeGreaterThan(0);
+    expect(report.synchronizationVerification.verifiedAcrossCommits).toBe(true);
+    expect(report.synchronizationVerification.groups[0]?.locationMetadata).toBeDefined();
   });
 });

@@ -6,6 +6,7 @@ import { bold, green } from "picocolors";
 interface MetricsArgv {
   path: string;
   output: string;
+  syncDepth: number;
 }
 
 export const command = "metrics [path]";
@@ -24,11 +25,16 @@ export function builder(yargs: Argv<MetricsArgv>): Argv {
       type: "string",
       default: "report/metrics",
       describe: "Directory for JSON and text metric reports",
+    })
+    .option("sync-depth", {
+      type: "number",
+      default: 50,
+      describe: "Number of git commits to analyze for synchronization verification",
     });
 }
 
 export async function handler(argv: ArgumentsCamelCase<MetricsArgv>) {
-  const report = analyzeDuplicationMetrics(argv.path);
+  const report = analyzeDuplicationMetrics(argv.path, { syncHistoryDepth: argv.syncDepth });
   writeMetricsReport(report, argv.output);
 
   logger.info(green(bold("Duplication metrics analysis complete.")));

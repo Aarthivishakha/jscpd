@@ -27,8 +27,26 @@ export function formatMetricsSummary(report: MetricsReport): string {
     `Abstraction Potential (top score): ${report.abstractionPotential.score}`,
     `Regression Focus Mappings: ${report.regressionFocusMapping.mappings.length}`,
     `Synchronization Verification: ${report.synchronizationVerification.score}%`,
+    `Cross-Commit Sync Verified: ${report.synchronizationVerification.verifiedAcrossCommits}`,
+    `Synchronized Clone Groups: ${report.synchronizationVerification.synchronizedGroups}/${report.synchronizationVerification.totalGroups}`,
     `Redundant Locations: ${report.redundancyLocalization.locations.length}`,
   );
+
+  for (const group of report.synchronizationVerification.groups) {
+    lines.push(
+      "",
+      `Clone Group ${group.cloneGroupId}`,
+      `  Status: ${group.status}`,
+      `  Synchronized at HEAD: ${group.synchronizedAtHead}`,
+      `  Synchronized across commits: ${group.synchronizedAcrossCommits}`,
+    );
+    if (group.driftDetails) {
+      lines.push(`  Details: ${group.driftDetails}`);
+    }
+    if (group.driftEvents.length > 0) {
+      lines.push(`  Drift events: ${group.driftEvents.length}`);
+    }
+  }
 
   return lines.join("\n");
 }
